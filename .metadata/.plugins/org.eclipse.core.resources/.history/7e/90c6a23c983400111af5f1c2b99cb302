@@ -1,0 +1,116 @@
+package com.cts.service;
+
+import com.cts.common.constants.Role;
+import com.cts.common.constants.Status;
+import com.cts.dao.UserRepository;
+import com.cts.dao.DriverRepository;
+import com.cts.entity.User;
+import com.cts.entity.Driver;
+import com.cts.security.JwtTokenProvider;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.Map;
+import java.util.Optional;
+
+@Service
+public class AuthService {
+    private final UserRepository userRepository;
+    private final DriverRepository driverRepository;
+    private final PasswordEncoder passwordEncoder;
+    private final OtpService otpService;
+    private final JwtTokenProvider tokenProvider;
+
+    public AuthService(UserRepository userRepository, 
+                       DriverRepository driverRepository,
+                       PasswordEncoder passwordEncoder, 
+                       OtpService otpService, 
+                       JwtTokenProvider tokenProvider) {
+        this.userRepository = userRepository;
+        this.driverRepository = driverRepository;
+        this.passwordEncoder = passwordEncoder;
+        this.otpService = otpService;
+        this.tokenProvider = tokenProvider;
+    }
+
+    @Transactional
+    public String registerUser(Map<String, String> data) {
+        String email = data.get("email");
+        String otp = data.get("otpCode");
+
+        if (!otpService.validateOtp(email, otp)) {
+            throw new RuntimeException("Invalid or Expired OTP.");
+        }
+
+        if (userRepository.existsByEmail(email)) {
+            throw new RuntimeException("Email already exists.");
+        }
+
+        User user = new User();
+        user.setName(data.get("name"));
+        user.setEmail(email);
+        user.setPhoneNumber(data.get("phoneNumber"));
+        user.setPassword(passwordEncoder.encode(data.get("password")));
+        user.setRole(Role.USER);
+        user.setStatus(Status.ACTIVE);
+        
+        userRepository.save(user);
+        return "Registration Successful!";
+    }
+
+    public String login(String email, String password) {
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new RuntimeException("User not found"));
+
+        if (!passwordEncoder.matches(password, user.getPassword())) {
+            throw new RuntimeException("Invalid credentials");
+        }
+
+        return tokenProvider.generateToken(user.getEmail(), user.getRole().name());
+    }
+
+    @Transactional
+    public String promoteToDriver(String email, String licenseNumber) {
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new RuntimeException("User not found"));
+
+        if (user.getRole() == Role.DRIVER) {
+            throw new RuntimeException("User is already a driver");
+        }
+
+        user.setRole(Role.DRIVER);
+        userRepository.save(user);
+
+        Driver driver = new Driver();
+        driver.setUser(user);
+        driver.setLicenseNumber(licenseNumber);
+        driver.setStatus("AVAILABLE");
+        driverRepository.save(driver);
+
+        return "Successfully promoted to Driver";
+    }
+
+    @Transactional
+    public String resetPassword(String email, String otp, String newPassword) {
+        if (!otpService.validateOtp(email, otp)) {
+            throw new RuntimeException("Invalid OTP for password reset.");
+        }
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new RuntimeException("User not found"));
+
+        user.setPassword(passwordEncoder.encode(newPassword));
+        userRepository.save(user);
+        return "Password reset successful";
+    }
+
+    public String recoverUsername(String phoneNumber, String otp) {
+        if (!otpService.validateOtp(phoneNumber, otp)) {
+            throw new RuntimeException("Invalid OTP for recovery.");
+        }
+        User user = userRepository.findByPhoneNumber(phoneNumber)
+                .orElseThrow(() -> new RuntimeException("Phone number not found"));
+        
+        return user.getEmail();
+    }
+}

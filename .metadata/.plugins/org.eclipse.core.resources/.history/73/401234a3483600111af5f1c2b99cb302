@@ -1,0 +1,66 @@
+package com.cts.common.exception;
+
+import com.cts.common.dto.ApiResponse;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+
+import java.util.stream.Collectors;
+
+@RestControllerAdvice
+public class GlobalExceptionHandler {
+
+    // 1. Handle specialized Business/Logic errors (the ones you throw manually)
+    @ExceptionHandler(RuntimeException.class)
+    public ResponseEntity<ApiResponse<String>> handleRuntimeException(RuntimeException ex) {
+        return new ResponseEntity<>(new ApiResponse<>(false, ex.getMessage(), null), HttpStatus.BAD_REQUEST);
+    }
+
+    // 2. Handle Login failures
+    @ExceptionHandler(BadCredentialsException.class)
+    public ResponseEntity<ApiResponse<String>> handleBadCredentials(BadCredentialsException ex) {
+        return new ResponseEntity<>(new ApiResponse<>(false, "Invalid email or password", null), HttpStatus.UNAUTHORIZED);
+    }
+
+    // 3. Handle INVALID ENUM VALUES (e.g., sending "CEO" instead of "DRIVER")
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<ApiResponse<String>> handleInvalidJson(HttpMessageNotReadableException ex) {
+        String message = "Malformed JSON request or invalid field value. Check your Enums (Role/Status).";
+        return new ResponseEntity<>(new ApiResponse<>(false, message, null), HttpStatus.BAD_REQUEST);
+    }
+
+    // 4. Handle Unauthorized Access (e.g., Customer trying to hit Admin endpoints)
+    @ExceptionHandler(AccessDeniedException.class)
+    public ResponseEntity<ApiResponse<String>> handleAccessDenied(AccessDeniedException ex) {
+        return new ResponseEntity<>(new ApiResponse<>(false, "Access Denied: You do not have permission for this action", null), HttpStatus.FORBIDDEN);
+    }
+
+    // 5. Handle @Valid Validation failures (if you add @NotNull, @Size, etc. to DTOs)
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    public ResponseEntity<ApiResponse<String>> handleValidationErrors(MethodArgumentNotValidException ex) {
+        String errors = ex.getBindingResult().getFieldErrors()
+                .stream().map(error -> error.getField() + ": " + error.getDefaultMessage())
+                .collect(Collectors.joining(", "));
+        return new ResponseEntity<>(new ApiResponse<>(false, "Validation Failed: " + errors, null), HttpStatus.BAD_REQUEST);
+    }
+
+    // 6. Handle URL Parameter mismatches (e.g., passing a string where a Long ID is expected)
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<ApiResponse<String>> handleTypeMismatch(MethodArgumentTypeMismatchException ex) {
+        String message = String.format("Parameter '%s' should be of type %s", ex.getName(), ex.getRequiredType().getSimpleName());
+        return new ResponseEntity<>(new ApiResponse<>(false, message, null), HttpStatus.BAD_REQUEST);
+    }
+
+    // 7. Catch-all for any other unexpected server errors
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity<ApiResponse<String>> handleGlobalException(Exception ex) {
+        // Log the exception in a real app: logger.error(ex.getMessage(), ex);
+        return new ResponseEntity<>(new ApiResponse<>(false, "An unexpected internal server error occurred", null), HttpStatus.INTERNAL_SERVER_ERROR);
+    }
+}

@@ -1,0 +1,31 @@
+package com.cts.controller;
+
+import com.cts.service.OtpService;
+import com.cts.common.service.EmailService;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.Map;
+
+@RestController
+@RequestMapping("/api/otp")
+public class OtpController {
+    private final OtpService otpService;
+    private final EmailService emailService; // Your updated service
+
+    public OtpController(OtpService otpService, EmailService emailService) {
+        this.otpService = otpService;
+        this.emailService = emailService;
+    }
+
+    @PostMapping("/request")
+    public ResponseEntity<?> requestOtp(@RequestBody Map<String, String> request) {
+        String email = request.get("email");
+        String code = otpService.generateAndSaveOtp(email);
+        
+        // This now calls the System.out.println version
+        emailService.sendOtpEmail(email, code); 
+        
+        return ResponseEntity.ok("OTP sent to console for testing");
+    }
+}

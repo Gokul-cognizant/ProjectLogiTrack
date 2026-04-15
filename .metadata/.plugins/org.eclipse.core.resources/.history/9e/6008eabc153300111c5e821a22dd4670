@@ -1,0 +1,12 @@
+package modules.identity.dto;
+
+import com.cts.common.constants.Role;
+import lombok.Data;
+
+@Data
+public class UserPromotionDTO {
+    private Role newRole;
+    // Driver specific info (optional, used only if newRole == DRIVER)
+    private String licenseNumber;
+    private String contactInfo;
+}

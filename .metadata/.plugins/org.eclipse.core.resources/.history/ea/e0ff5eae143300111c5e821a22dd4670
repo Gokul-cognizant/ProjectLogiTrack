@@ -1,0 +1,5 @@
+package com.cts.modules.identity.controller;
+
+public class AdminController {
+
+}

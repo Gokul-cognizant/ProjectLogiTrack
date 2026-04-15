@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<qualifiedTypeNameHistroy>
+    <fullyQualifiedTypeName name="modules.identity.dto.LoginRequest"/>
+    <fullyQualifiedTypeName name="com.cts.common.service.EmailService"/>
+    <fullyQualifiedTypeName name="com.cts.dto.RegisterRequest"/>
+    <fullyQualifiedTypeName name="lombok.Data"/>
+    <fullyQualifiedTypeName name="com.cts.dao.ShipmentRepository"/>
+    <fullyQualifiedTypeName name="com.cts.dao.RouteScheduleRepository"/>
+</qualifiedTypeNameHistroy>

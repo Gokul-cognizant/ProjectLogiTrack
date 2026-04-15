@@ -1,0 +1,58 @@
+package com.cts.controller;
+
+import com.cts.service.OtpService;
+import com.cts.common.service.EmailService;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.Map;
+import java.util.HashMap;
+
+@RestController
+@RequestMapping("/api/otp")
+public class OtpController {
+    private final OtpService otpService;
+    private final EmailService emailService;
+
+    public OtpController(OtpService otpService, EmailService emailService) {
+        this.otpService = otpService;
+        this.emailService = emailService;
+    }
+
+    @PostMapping("/request")
+    public ResponseEntity<?> requestOtp(@RequestBody Map<String, String> request) {
+        String email = request.get("email");
+        
+        // 1. Generate and save to MySQL
+        String code = otpService.generateAndSaveOtp(email);
+        
+        // 2. Print to Console (Mocking the Email)
+        emailService.sendOtpEmail(email, code); 
+        
+        Map<String, Object> response = new HashMap<>();
+        response.put("success", true);
+        response.put("message", "OTP generated! Check your IDE console.");
+        
+        return ResponseEntity.ok(response);
+    }
+
+    @PostMapping("/verify")
+    public ResponseEntity<?> verifyOtp(@RequestBody Map<String, String> request) {
+        String email = request.get("email");
+        String code = request.get("code");
+        
+        // 3. Call Service to check DB and delete if valid
+        boolean isValid = otpService.validateOtp(email, code);
+        
+        Map<String, Object> response = new HashMap<>();
+        if (isValid) {
+            response.put("success", true);
+            response.put("message", "OTP Verified! You may proceed.");
+            return ResponseEntity.ok(response);
+        } else {
+            response.put("success", false);
+            response.put("message", "Invalid or Expired OTP.");
+            return ResponseEntity.status(400).body(response);
+        }
+    }
+}

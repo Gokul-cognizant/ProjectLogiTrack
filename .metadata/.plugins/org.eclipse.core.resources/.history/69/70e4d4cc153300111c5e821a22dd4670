@@ -1,0 +1,36 @@
+package modules.identity.service;
+
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+
+import com.cts.common.constants.Role;
+import com.cts.common.constants.Status;
+import com.cts.dao.UserRepository;
+import com.cts.dto.RegisterRequest;
+
+import modules.identity.entity.User;
+
+@Service
+public class AuthService {
+
+    private final UserRepository userRepository;
+    private final PasswordEncoder passwordEncoder;
+
+    public AuthService(UserRepository userRepository, PasswordEncoder passwordEncoder) {
+        this.userRepository = userRepository;
+        this.passwordEncoder = passwordEncoder;
+    }
+
+    public void register(RegisterRequest req) {
+        if(userRepository.existsByEmail(req.getEmail())) {
+            throw new RuntimeException("Email already exists");
+        }
+        User user = new User();
+        user.setName(req.getName());
+        user.setEmail(req.getEmail());
+        user.setPassword(passwordEncoder.encode(req.getPassword()));
+        user.setRole(Role.USER); // Default Role
+        user.setStatus(Status.PENDING); // Awaiting Admin
+        userRepository.save(user);
+    }
+}

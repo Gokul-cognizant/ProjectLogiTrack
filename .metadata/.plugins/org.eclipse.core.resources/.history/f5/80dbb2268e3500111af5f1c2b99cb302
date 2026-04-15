@@ -1,0 +1,11 @@
+package com.cts.dao;
+
+import com.cts.entity.Route;
+import org.springframework.data.jpa.repository.JpaRepository; // IMPORTANT IMPORT
+import org.springframework.stereotype.Repository;
+
+@Repository
+public interface RouteRepository extends JpaRepository<Route, Long> {
+    // By extending JpaRepository<Route, Long>, Spring automatically 
+    // generates the code for save(), findById(), findAll(), and deleteById().
+}

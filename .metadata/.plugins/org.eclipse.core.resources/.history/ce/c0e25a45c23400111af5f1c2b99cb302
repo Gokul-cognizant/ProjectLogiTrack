@@ -1,0 +1,62 @@
+package com.cts.controller;
+
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.*;
+
+import com.cts.common.constants.Role;
+import com.cts.dao.UserRepository;
+import com.cts.dto.UserPromotionDTO;
+import com.cts.entity.User;
+import com.cts.service.UserService;
+
+import java.util.List;
+import java.util.Map;
+
+@RestController
+@RequestMapping("/api/admin")
+@PreAuthorize("hasRole('ADMIN')") 
+public class AdminController {
+
+    private final UserService userService;
+    private final UserRepository userRepository;
+
+    public AdminController(UserService userService, UserRepository userRepository) {
+        this.userService = userService;
+        this.userRepository = userRepository;
+    }
+
+    // 1. Get ALL users in the system
+    @GetMapping("/users")
+    public ResponseEntity<List<User>> getAllUsers() {
+        return ResponseEntity.ok(userRepository.findAll());
+    }
+
+    // 2. Get users filtered by a specific role (e.g., /api/admin/users/role/DRIVER)
+    @GetMapping("/users/role/{role}")
+    public ResponseEntity<List<User>> getUsersByRole(@PathVariable Role role) {
+        return ResponseEntity.ok(userRepository.findByRole(role));
+    }
+
+    // 3. Get pending users (those who haven't been activated yet)
+    @GetMapping("/users/pending")
+    public ResponseEntity<List<User>> getPendingUsers() {
+        // Assumes you have findByStatus in your UserRepository
+        return ResponseEntity.ok(userRepository.findByStatus(com.cts.common.constants.Status.PENDING));
+    }
+
+    // 4. Existing Promote Method
+    @PutMapping("/users/{id}/promote")
+    public ResponseEntity<Map<String, String>> promoteUser(@PathVariable Long id, @RequestBody UserPromotionDTO promotionDTO) {
+        userService.promoteUser(id, promotionDTO);
+        return ResponseEntity.ok(Map.of("message", "User promoted to " + promotionDTO.getNewRole() + " successfully."));
+    }
+
+    // 5. Get a single user's full profile
+    @GetMapping("/users/{id}")
+    public ResponseEntity<User> getUserById(@PathVariable Long id) {
+        User user = userRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("User not found with ID: " + id));
+        return ResponseEntity.ok(user);
+    }
+}

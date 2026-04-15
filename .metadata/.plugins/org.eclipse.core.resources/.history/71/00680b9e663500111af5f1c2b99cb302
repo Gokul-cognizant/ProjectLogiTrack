@@ -1,0 +1,136 @@
+package com.cts.service;
+
+import com.cts.common.constants.Role;
+import com.cts.common.constants.Status;
+import com.cts.dao.UserRepository;
+import com.cts.dto.RegisterRequest;
+import com.cts.dao.DriverRepository;
+import com.cts.entity.User;
+import com.cts.entity.Driver;
+import com.cts.security.JwtTokenProvider;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.Map;
+import java.util.Optional;
+
+@Service
+public class AuthService {
+    private final UserRepository userRepository;
+    private final DriverRepository driverRepository;
+    private final PasswordEncoder passwordEncoder;
+    private final OtpService otpService;
+    private final JwtTokenProvider tokenProvider;
+
+    public AuthService(UserRepository userRepository, 
+                       DriverRepository driverRepository,
+                       PasswordEncoder passwordEncoder, 
+                       OtpService otpService, 
+                       JwtTokenProvider tokenProvider) {
+        this.userRepository = userRepository;
+        this.driverRepository = driverRepository;
+        this.passwordEncoder = passwordEncoder;
+        this.otpService = otpService;
+        this.tokenProvider = tokenProvider;
+    }
+
+    @Transactional
+    public String registerUser(RegisterRequest data) {
+        String email = data.getEmail();
+        String otp = data.getOtpCode();
+
+        // 1. Validate OTP first
+        if (!otpService.validateOtp(email, otp)) {
+            throw new RuntimeException("Invalid or Expired OTP.");
+        }
+
+        // 2. Check if user already exists (Active or Inactive)
+        Optional<User> existingUser = userRepository.findByEmail(email);
+        
+        if (existingUser.isPresent()) {
+            User user = existingUser.get();
+            
+            if (user.getStatus() == Status.INACTIVE) {
+                // User exists but was "deleted" (soft-delete)
+                throw new RuntimeException("This account is deactivated. Please contact support for reactivation.");
+            } else {
+                // User is already active
+                throw new RuntimeException("Email already exists. Please login instead.");
+            }
+        }
+
+        // 3. Check for unique Phone Number to prevent duplicates there too
+        if (userRepository.findByPhoneNumber(data.getPhoneNumber()).isPresent()) {
+            throw new RuntimeException("Phone number is already associated with another account.");
+        }
+
+        // 4. Create new User
+        User user = new User();
+        user.setName(data.getName());
+        user.setEmail(email);
+        user.setPassword(passwordEncoder.encode(data.getPassword()));
+        user.setPhoneNumber(data.getPhoneNumber()); 
+        
+        user.setRole(Role.CUSTOMER);
+        user.setStatus(Status.ACTIVE);
+        
+        userRepository.save(user);
+        return "Registration Successful!";
+    }
+
+    public String login(String email, String password) {
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new RuntimeException("User not found"));
+
+        if (!passwordEncoder.matches(password, user.getPassword())) {
+            throw new RuntimeException("Invalid credentials");
+        }
+
+        return tokenProvider.generateToken(user.getEmail(), user.getRole().name());
+    }
+
+    @Transactional
+    public String promoteToDriver(String email, String licenseNumber) {
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new RuntimeException("User not found"));
+
+        if (user.getRole() == Role.DRIVER) {
+            throw new RuntimeException("User is already a driver");
+        }
+
+        user.setRole(Role.DRIVER);
+        userRepository.save(user);
+
+        Driver driver = new Driver();
+        driver.setUser(user);
+        driver.setLicenseNumber(licenseNumber);
+        driver.setStatus("AVAILABLE");
+        driverRepository.save(driver);
+
+        return "Successfully promoted to Driver";
+    }
+
+    @Transactional
+    public String resetPassword(String email, String otp, String newPassword) {
+        if (!otpService.validateOtp(email, otp)) {
+            throw new RuntimeException("Invalid OTP for password reset.");
+        }
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new RuntimeException("User not found"));
+
+        user.setPassword(passwordEncoder.encode(newPassword));
+        userRepository.save(user);
+        return "Password reset successful";
+    }
+
+    public String recoverUsername(String phoneNumber, String otp) {
+        if (!otpService.validateOtp(phoneNumber, otp)) {
+            throw new RuntimeException("Invalid OTP for recovery.");
+        }
+        User user = userRepository.findByPhoneNumber(phoneNumber)
+                .orElseThrow(() -> new RuntimeException("Phone number not found"));
+        
+        return user.getEmail();
+    }
+}

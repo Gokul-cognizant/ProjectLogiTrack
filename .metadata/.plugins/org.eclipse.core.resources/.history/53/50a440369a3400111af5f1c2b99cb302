@@ -1,0 +1,22 @@
+package com.cts.dto;
+
+import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.AllArgsConstructor;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+@Data
+@NoArgsConstructor
+@AllArgsConstructor
+@Schema(description = "Request body for user registration")
+public class RegisterRequest {
+
+    @Schema(example = "John Doe", description = "Full name of the user")
+    private String name;
+
+    @Schema(example = "john.doe@example.com", description = "Unique email address for the account")
+    private String email;
+
+    @Schema(example = "P@ssword123", description = "Secure password for the account")
+    private String password;
+}

@@ -1,0 +1,65 @@
+package com.cts.service;
+
+import org.springframework.stereotype.Service;
+
+import com.cts.dao.ShipmentRepository;
+
+@Service
+public class DispatcherService {
+
+    private final ShipmentRepository shipmentRepository;
+    private final RouteScheduleRepository routeScheduleRepository;
+    private final DriverAssignmentRepository driverAssignmentRepository;
+    private final AuditLogRepository auditLogRepository;
+
+    public DispatcherService(ShipmentRepository shipmentRepository, 
+                            RouteScheduleRepository routeScheduleRepository, 
+                            DriverAssignmentRepository driverAssignmentRepository, 
+                            AuditLogRepository auditLogRepository) {
+        this.shipmentRepository = shipmentRepository;
+        this.routeScheduleRepository = routeScheduleRepository;
+        this.driverAssignmentRepository = driverAssignmentRepository;
+        this.auditLogRepository = auditLogRepository;
+    }
+
+    @Transactional
+    public void dispatchShipment(DispatchRequest request, Long dispatcherId) {
+        // 1. Fetch Shipment
+        Shipment shipment = shipmentRepository.findById(request.getShipmentId())
+                .orElseThrow(() -> new RuntimeException("Shipment not found"));
+
+        // 2. Generate Delivery OTP
+        String deliveryOtp = String.valueOf((int)((Math.random() * 900000) + 100000)); // 6-digit
+        shipment.setDeliveryOtp(deliveryOtp);
+        shipment.setStatus(Shipment.ShipmentStatus.IN_TRANSIT); 
+        shipmentRepository.save(shipment);
+
+        // 3. Trigger Notification (Simulated)
+        System.out.println("NOTIFY: Sending OTP " + deliveryOtp + " to customer for shipment #" + shipment.getShipmentId());
+        // smsService.sendSms(shipment.getReceiverPhone(), "Your delivery OTP is: " + deliveryOtp);
+
+        // 4. Create Route Schedule
+        RouteSchedule schedule = new RouteSchedule();
+        schedule.setVehicleId(request.getVehicleId());
+        schedule.setRouteId(request.getRouteId());
+        schedule.setDepartureAt(request.getDepartureAt());
+        schedule.setArrivalAt(request.getArrivalAt());
+        schedule.setDispatcherId(dispatcherId);
+        schedule.setStatus(RouteSchedule.ScheduleStatus.SCHEDULED);
+        routeScheduleRepository.save(schedule);
+
+        // 5. Create Driver Assignment
+        DriverAssignment assignment = new DriverAssignment();
+        assignment.setDriverId(request.getDriverId());
+        assignment.setVehicleId(request.getVehicleId());
+        assignment.setRouteId(request.getRouteId());
+        assignment.setAssignedBy(dispatcherId);
+        assignment.setAssignedAt(LocalDateTime.now());
+        assignment.setStatus("ACTIVE");
+        driverAssignmentRepository.save(assignment);
+
+        // 6. Audit
+        auditLogRepository.save(new AuditLog(dispatcherId, "DISPATCH_ACCEPTED", 
+            "Shipment " + shipment.getShipmentId() + " accepted. Delivery OTP generated."));
+    }
+}

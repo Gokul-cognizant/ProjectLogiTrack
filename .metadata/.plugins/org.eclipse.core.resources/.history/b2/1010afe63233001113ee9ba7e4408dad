@@ -1,0 +1,14 @@
+spring.application.name=LogiTrack
+# Server Port
+server.port=8080
+
+# MySQL Configuration
+spring.datasource.url=jdbc:mysql://localhost:3306/testlogitrack
+spring.datasource.username=root
+spring.datasource.password=2468
+spring.jpa.hibernate.ddl-auto=update
+spring.jpa.show-sql=true
+
+# JWT Configuration (Must be 32+ characters)
+app.jwtSecret=LogiTrackSecureManagementSystemKey2026_Project
+app.jwtExpirationMs=86400000

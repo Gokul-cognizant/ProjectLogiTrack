@@ -1,0 +1,65 @@
+package com.cts.controller;
+
+import com.cts.dto.JwtResponse;
+import com.cts.dto.LoginRequest;
+import com.cts.common.service.EmailService;
+import com.cts.dto.RegisterRequest;
+import com.cts.security.JwtTokenProvider;
+import com.cts.service.AuthService;
+
+import java.util.Map;
+
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@RequestMapping("/api/auth")
+public class AuthController {
+
+    private final AuthenticationManager authenticationManager;
+    private final AuthService authService;
+    private final JwtTokenProvider tokenProvider;
+    private final EmailService emailService;
+
+    public AuthController(AuthenticationManager authenticationManager, 
+                          AuthService authService, 
+                          JwtTokenProvider tokenProvider) {
+        this.authenticationManager = authenticationManager;
+        this.authService = authService;
+        this.tokenProvider = tokenProvider;
+		this.emailService = new EmailService();
+    }
+
+    @PostMapping("/forgot-password/request")
+    public ResponseEntity<?> forgotPasswordRequest(@RequestBody Map<String, String> payload) {
+        String email = payload.get("email");
+        String otp = authService.requestForgotPasswordOtp(email);
+        emailService.sendOtpEmail(email, otp); // Call existing email service mock
+        return ResponseEntity.ok("OTP sent to your email (check console).");
+    }
+
+    @PostMapping("/forgot-password/reset")
+    public ResponseEntity<?> resetPassword(@RequestBody Map<String, String> payload) {
+        return ResponseEntity.ok(authService.resetPassword(
+            payload.get("email"), 
+            payload.get("otpCode"), 
+            payload.get("newPassword")
+        ));
+    }
+
+    @PostMapping("/forgot-username/request")
+    public ResponseEntity<?> forgotUsernameRequest(@RequestBody Map<String, String> payload) {
+        authService.requestForgotUsernameOtp(payload.get("phoneNumber"));
+        return ResponseEntity.ok("OTP sent to your phone (check console).");
+    }
+
+    @PostMapping("/forgot-username/verify")
+    public ResponseEntity<?> forgotUsernameVerify(@RequestBody Map<String, String> payload) {
+        String username = authService.verifyAndGetUsername(payload.get("phoneNumber"), payload.get("otpCode"));
+        return ResponseEntity.ok(Map.of("username", username));
+    }
+}

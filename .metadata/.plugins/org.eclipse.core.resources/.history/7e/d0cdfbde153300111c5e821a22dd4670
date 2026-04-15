@@ -1,0 +1,15 @@
+package com.cts.dao;
+
+import java.util.Optional;
+
+import org.springframework.data.jpa.repository.JpaRepository;
+
+import com.cts.common.constants.Role;
+
+import modules.identity.entity.User;
+
+public interface UserRepository extends JpaRepository<User, Long> {
+    Optional<User> findByEmail(String email);
+    Optional<User> findByRole(Role role);
+    boolean existsByEmail(String email);
+}

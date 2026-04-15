@@ -1,0 +1,75 @@
+package com.cts.service;
+
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.cts.common.constants.Role;
+import com.cts.common.constants.Status;
+import com.cts.common.service.SmsService;
+import com.cts.dao.UserRepository;
+import com.cts.entity.User;
+import com.cts.security.JwtTokenProvider; // Assuming you have this for Login
+
+import java.util.Map;
+import java.util.Optional;
+
+@Service
+public class AuthService {
+    private final UserRepository userRepository;
+    private final PasswordEncoder passwordEncoder;
+    private final OtpService otpService;
+    private final JwtTokenProvider tokenProvider; 
+
+    private final SmsService smsService; // Add this
+
+    public AuthService(UserRepository userRepository, PasswordEncoder passwordEncoder, 
+                       OtpService otpService, JwtTokenProvider tokenProvider, SmsService smsService) {
+        this.userRepository = userRepository;
+        this.passwordEncoder = passwordEncoder;
+        this.otpService = otpService;
+        this.tokenProvider = tokenProvider;
+        this.smsService = smsService;
+    }
+
+    // --- FORGOT PASSWORD FLOW ---
+    @Transactional
+    public String requestForgotPasswordOtp(String email) {
+        if (!userRepository.existsByEmail(email)) {
+            throw new RuntimeException("User not found with this email.");
+        }
+        String otp = otpService.generateAndSaveOtp(email);
+        // We reuse the EmailService mock here
+        return otp; 
+    }
+
+    @Transactional
+    public String resetPassword(String email, String otp, String newPassword) {
+        if (!otpService.validateOtp(email, otp)) {
+            throw new RuntimeException("Invalid or Expired OTP.");
+        }
+        User user = userRepository.findByEmail(email).get();
+        user.setPassword(passwordEncoder.encode(newPassword));
+        userRepository.save(user);
+        return "Password reset successful!";
+    }
+
+    // --- FORGOT USERNAME FLOW ---
+    @Transactional
+    public void requestForgotUsernameOtp(String phoneNumber) {
+        userRepository.findByPhoneNumber(phoneNumber)
+            .orElseThrow(() -> new RuntimeException("Phone number not registered."));
+        
+        String otp = otpService.generateAndSaveOtp(phoneNumber); // We use phone as the key in OTP table
+        smsService.sendSmsOtp(phoneNumber, otp);
+    }
+
+    @Transactional
+    public String verifyAndGetUsername(String phoneNumber, String otp) {
+        if (!otpService.validateOtp(phoneNumber, otp)) {
+            throw new RuntimeException("Invalid or Expired OTP.");
+        }
+        User user = userRepository.findByPhoneNumber(phoneNumber).get();
+        return "Your registered email (Username) is: " + user.getEmail();
+    }
+}

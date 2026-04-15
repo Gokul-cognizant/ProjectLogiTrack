@@ -1,0 +1,19 @@
+package com.cts.dto;
+
+import lombok.Data;
+import java.time.LocalDateTime;
+
+@Data
+public class DriverRideResponse {
+    private Long scheduleId;
+    private Long shipmentId;
+    private String pickupAddress;
+    private String deliveryAddress;
+    private String customerPhone;
+    private String receiverPhone;
+    private LocalDateTime departureAt;
+    private LocalDateTime arrivalAt;
+    private String status;
+    private Long vehicleId;
+    private Long routeId;
+}

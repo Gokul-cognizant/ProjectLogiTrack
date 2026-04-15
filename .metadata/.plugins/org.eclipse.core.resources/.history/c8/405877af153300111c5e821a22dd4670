@@ -1,0 +1,5 @@
+package modules.identity.dto;
+
+public class JwtResponse {
+
+}

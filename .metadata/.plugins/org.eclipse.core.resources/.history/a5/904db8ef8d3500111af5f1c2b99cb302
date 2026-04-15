@@ -1,0 +1,92 @@
+package com.cts.controller;
+
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.*;
+
+import com.cts.common.constants.Role;
+import com.cts.common.constants.Status;
+import com.cts.dao.UserRepository;
+import com.cts.dao.AuditLogRepository;
+import com.cts.dto.UserPromotionDTO;
+import com.cts.entity.User;
+import com.cts.entity.AuditLog;
+import com.cts.service.UserService;
+
+import java.util.List;
+import java.util.Map;
+
+@RestController
+@RequestMapping("/api/admin")
+@PreAuthorize("hasRole('ADMIN')") 
+public class AdminController {
+
+    private final UserService userService;
+    private final UserRepository userRepository;
+    private final AuditLogRepository auditLogRepository;
+
+    public AdminController(UserService userService, UserRepository userRepository, AuditLogRepository auditLogRepository) {
+        this.userService = userService;
+        this.userRepository = userRepository;
+        this.auditLogRepository = auditLogRepository;
+    }
+
+    @GetMapping("/users")
+    public ResponseEntity<List<User>> getAllUsers() {
+        return ResponseEntity.ok(userRepository.findAll());
+    }
+
+    @GetMapping("/users/role/{role}")
+    public ResponseEntity<List<User>> getUsersByRole(@PathVariable Role role) {
+        return ResponseEntity.ok(userRepository.findByRole(role));
+    }
+
+    @GetMapping("/users/pending")
+    public ResponseEntity<List<User>> getPendingUsers() {
+        return ResponseEntity.ok(userRepository.findByStatus(Status.PENDING));
+    }
+
+    @PutMapping("/users/{id}/updateRole")
+    public ResponseEntity<Map<String, String>> promoteUser(@PathVariable Long id, @RequestBody UserPromotionDTO promotionDTO) {
+        userService.promoteUser(id, promotionDTO);
+        
+        auditLogRepository.save(new AuditLog(id, "ROLE_UPDATE", "Admin updated user role to: " + promotionDTO.getNewRole()));
+        
+        return ResponseEntity.ok(Map.of("message", "User promoted to " + promotionDTO.getNewRole() + " successfully."));
+    }
+
+    @GetMapping("/users/{id}")
+    public ResponseEntity<User> getUserById(@PathVariable Long id) {
+        User user = userRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("User not found with ID: " + id));
+        return ResponseEntity.ok(user);
+    }
+    
+    @PutMapping("/users/{id}/reactivate")
+    public ResponseEntity<Map<String, String>> reactivateUser(@PathVariable Long id) {
+        User user = userRepository.findById(id).orElseThrow();
+        user.setStatus(Status.ACTIVE);
+        userRepository.save(user);
+        
+        auditLogRepository.save(new AuditLog(id, "REACTIVATION", "Admin reactivated this user account"));
+        
+        return ResponseEntity.ok(Map.of("message", "User reactivated successfully."));
+    }
+    
+    @DeleteMapping("/users/{id}")
+    public ResponseEntity<Map<String, String>> deactivateUser(@PathVariable Long id) {
+        userService.deactivateUser(id);
+        
+        auditLogRepository.save(new AuditLog(id, "DEACTIVATION", "Admin soft-deleted (deactivated) this user"));
+        
+        return ResponseEntity.ok(Map.of(
+            "message", "User with ID " + id + " has been deactivated and removed from all roles."
+        ));
+    }
+
+    // New Audit Log Access for Admins
+    @GetMapping("/audit-logs")
+    public ResponseEntity<List<AuditLog>> getAuditLogs() {
+        return ResponseEntity.ok(auditLogRepository.findAllByOrderByTimestampDesc());
+    }
+}

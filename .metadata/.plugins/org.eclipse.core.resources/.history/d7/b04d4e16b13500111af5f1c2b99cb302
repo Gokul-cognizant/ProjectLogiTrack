@@ -1,0 +1,79 @@
+package com.cts.controller;
+
+import com.cts.entity.DeliveryRecord;
+import com.cts.entity.RouteSchedule;
+import com.cts.entity.User;
+import com.cts.dao.UserRepository;
+import com.cts.dto.DeliveryCompletionRequest;
+import com.cts.dao.DeliveryRecordRepository;
+import com.cts.dao.RouteScheduleRepository;
+import com.cts.service.DriverService;
+
+import jakarta.validation.Valid;
+
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+import java.util.Map;
+
+@RestController
+@RequestMapping("/api/driver")
+public class DriverController {
+
+	private final DriverService driverService;
+	private final UserRepository userRepository;
+	private final DeliveryRecordRepository deliveryRecordRepository;
+	private final RouteScheduleRepository routeScheduleRepository;
+
+	public DriverController(DriverService driverService, UserRepository userRepository,
+			DeliveryRecordRepository deliveryRecordRepository, RouteScheduleRepository routeScheduleRepository) {
+		this.driverService = driverService;
+		this.userRepository = userRepository;
+		this.deliveryRecordRepository = deliveryRecordRepository;
+		this.routeScheduleRepository=routeScheduleRepository;
+	}
+
+	/**
+	 * Driver submits the OTP and finalizes delivery.
+	 */
+	@PostMapping("/shipments/{id}/complete")
+	@PreAuthorize("hasRole('DRIVER')")
+	public ResponseEntity<?> completeDelivery(
+	        @PathVariable Long id, 
+	        @Valid @RequestBody DeliveryCompletionRequest request, // The DTO
+	        Authentication auth) {
+	    
+	    User driver = userRepository.findByEmail(auth.getName())
+	            .orElseThrow(() -> new RuntimeException("Driver not found"));
+
+	    // FIX: Pass the 'request' object, not individual fields
+	    String result = driverService.verifyAndCompleteDelivery(id, request, driver.getUserId());
+	    
+	    return ResponseEntity.ok(Map.of("message", result));
+	}
+
+	/**
+	 * Fetch delivery records - Accessible by Admin, Dispatcher, and the Driver.
+	 */
+	@GetMapping("/records/{orderId}")
+	@PreAuthorize("hasAnyRole('ADMIN', 'DISPATCHER', 'DRIVER')")
+	public ResponseEntity<List<DeliveryRecord>> getDeliveryRecords(@PathVariable Long orderId) {
+		return ResponseEntity.ok(deliveryRecordRepository.findByOrderId(orderId));
+	}
+	
+	@GetMapping("/my-rides")
+	@PreAuthorize("hasRole('DRIVER')")
+	public ResponseEntity<List<RouteSchedule>> getMyScheduledRides(Authentication auth) {
+	    // 1. Get the current logged-in driver details
+	    User driver = userRepository.findByEmail(auth.getName())
+	            .orElseThrow(() -> new RuntimeException("Driver profile not found"));
+
+	    // 2. Fetch the rides using the repository
+	    List<RouteSchedule> rides = routeScheduleRepository.findScheduledRidesByDriverId(driver.getUserId());
+	    
+	    return ResponseEntity.ok(rides);
+	}
+}

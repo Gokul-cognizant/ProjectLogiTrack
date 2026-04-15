@@ -1,0 +1,52 @@
+package com.cts.service;
+
+import com.cts.common.constants.Role;
+import com.cts.common.constants.Status;
+import com.cts.dao.DriverRepository;
+import com.cts.dao.UserRepository;
+import com.cts.dto.UserPromotionDTO;
+import com.cts.entity.Driver;
+import com.cts.entity.User;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class UserService {
+
+    private final UserRepository userRepository;
+    private final DriverRepository driverRepository;
+
+    public UserService(UserRepository userRepository, DriverRepository driverRepository) {
+        this.userRepository = userRepository;
+        this.driverRepository = driverRepository;
+    }
+
+    @Transactional
+    public void promoteUser(Long userId, UserPromotionDTO promotionDTO) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new RuntimeException("User not found"));
+
+        Role newRole = promotionDTO.getNewRole();
+        user.setRole(newRole);
+        user.setStatus(Status.ACTIVE); 
+        userRepository.save(user);
+
+        // Specific logic for DRIVER role
+        if (newRole == Role.DRIVER) {
+            // Check if driver profile already exists to avoid duplicates
+            if (driverRepository.findByUser(user).isPresent()) {
+                throw new RuntimeException("User is already a driver profile.");
+            }
+            Driver driver = new Driver();
+            driver.setUser(user);
+            driver.setLicenseNumber(promotionDTO.getLicenseNumber());
+            driver.setContactInfo(promotionDTO.getContactInfo() != null ? 
+                                 promotionDTO.getContactInfo() : user.getPhoneNumber());
+            driver.setStatus("AVAILABLE");
+            driverRepository.save(driver);
+        }
+        
+        // Future roles like FLEET_MANAGER or DISPATCHER can be added here
+    }
+}

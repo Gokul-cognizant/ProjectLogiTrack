@@ -1,0 +1,40 @@
+package modules.identity.service;
+
+import com.cts.common.constants.Role;
+import com.cts.common.constants.Status;
+import com.cts.dao.UserRepository;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class UserService {
+
+    private final UserRepository userRepository;
+    private final DriverRepository driverRepository;
+
+    public UserService(UserRepository userRepository, DriverRepository driverRepository) {
+        this.userRepository = userRepository;
+        this.driverRepository = driverRepository;
+    }
+
+    @Transactional
+    public void promoteUser(Long userId, UserPromotionDTO promotionDTO) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new RuntimeException("User not found"));
+
+        user.setRole(promotionDTO.getNewRole());
+        user.setStatus(Status.ACTIVE); // Activate user upon promotion
+        userRepository.save(user);
+
+        // If the role is DRIVER, create the extra profile entry
+        if (promotionDTO.getNewRole() == Role.DRIVER) {
+            Driver driver = new Driver();
+            driver.setUser(user);
+            driver.setLicenseNumber(promotionDTO.getLicenseNumber());
+            driver.setContactInfo(promotionDTO.getContactInfo());
+            driver.setStatus("AVAILABLE");
+            driverRepository.save(driver);
+        }
+    }
+}

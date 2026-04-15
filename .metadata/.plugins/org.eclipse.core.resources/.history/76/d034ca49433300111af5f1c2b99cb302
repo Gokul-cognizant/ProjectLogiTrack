@@ -1,0 +1,12 @@
+package com.cts.dao;
+
+import org.springframework.data.jpa.repository.JpaRepository;
+
+import com.cts.entity.OtpEntity;
+
+import java.util.Optional;
+
+public interface OtpRepository extends JpaRepository<OtpEntity, Long> {
+    Optional<OtpEntity> findByEmailAndCode(String email, String code);
+    void deleteByEmail(String email);
+}

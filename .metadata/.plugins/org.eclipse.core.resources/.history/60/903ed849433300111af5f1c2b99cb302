@@ -1,0 +1,29 @@
+package com.cts.entity;
+
+import jakarta.persistence.*;
+import java.time.LocalDateTime;
+
+@Entity
+@Table(name = "otps")
+public class OtpEntity {
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    private String email;
+    private String code;
+    private LocalDateTime expiryDate;
+
+    public OtpEntity() {}
+
+    public OtpEntity(String email, String code, int expiryMinutes) {
+        this.email = email;
+        this.code = code;
+        this.expiryDate = LocalDateTime.now().plusMinutes(expiryMinutes);
+    }
+
+    // Getters and Setters
+    public String getCode() { return code; }
+    public LocalDateTime getExpiryDate() { return expiryDate; }
+    // ... add other standard getters/setters manually
+}

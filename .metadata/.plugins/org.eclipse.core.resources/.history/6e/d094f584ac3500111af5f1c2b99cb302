@@ -1,0 +1,82 @@
+package com.cts.service;
+
+import com.cts.dao.*;
+import com.cts.entity.*;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import java.time.LocalDateTime;
+
+@Service
+public class DriverService {
+
+    private final ShipmentRepository shipmentRepository;
+    private final RouteScheduleRepository routeScheduleRepository; // Added this
+    private final TripLogRepository tripLogRepository;
+    private final DeliveryRecordRepository deliveryRecordRepository;
+    private final ProofOfReceiptRepository proofOfReceiptRepository;
+    private final AuditLogRepository auditLogRepository;
+
+    public DriverService(ShipmentRepository shipmentRepository,
+                         RouteScheduleRepository routeScheduleRepository,
+                         TripLogRepository tripLogRepository,
+                         DeliveryRecordRepository deliveryRecordRepository,
+                         ProofOfReceiptRepository proofOfReceiptRepository,
+                         AuditLogRepository auditLogRepository) {
+        this.shipmentRepository = shipmentRepository;
+        this.routeScheduleRepository = routeScheduleRepository;
+        this.tripLogRepository = tripLogRepository;
+        this.deliveryRecordRepository = deliveryRecordRepository;
+        this.proofOfReceiptRepository = proofOfReceiptRepository;
+        this.auditLogRepository = auditLogRepository;
+    }
+
+    @Transactional
+    public String verifyAndCompleteDelivery(Long shipmentId, String inputOtp, String fileUri, Double distance, Long driverId) {
+        // 1. Validate Shipment and OTP
+        Shipment shipment = shipmentRepository.findById(shipmentId)
+                .orElseThrow(() -> new RuntimeException("Shipment not found"));
+
+        if (shipment.getDeliveryOtp() == null || !shipment.getDeliveryOtp().equals(inputOtp)) {
+            throw new RuntimeException("Invalid Delivery OTP.");
+        }
+
+        // 2. Fetch the Route Schedule to get Vehicle and Route IDs
+        // Assuming we added shipmentId to RouteSchedule as discussed earlier
+        RouteSchedule schedule = routeScheduleRepository.findByShipmentId(shipmentId)
+                .orElseThrow(() -> new RuntimeException("No active schedule found for this shipment"));
+
+        // 3. Update Shipment Status
+        shipment.setStatus(Shipment.ShipmentStatus.DELIVERED);
+        shipmentRepository.save(shipment);
+
+        // 4. Insert Trip Log (Using IDs from the Schedule)
+        TripLog trip = new TripLog();
+        trip.setVehicleId(schedule.getVehicleId()); 
+        trip.setDriverId(driverId);
+        trip.setRouteId(schedule.getRouteId());
+        trip.setEndAt(LocalDateTime.now());
+        trip.setDistanceKm(distance);
+        trip.setStatus("COMPLETED");
+        tripLogRepository.save(trip);
+
+        // 5. Create Delivery Record
+        DeliveryRecord record = new DeliveryRecord();
+        record.setOrderId(shipmentId);
+        record.setVehicleId(schedule.getVehicleId());
+        record.setDriverId(driverId);
+        record.setDeliveredAt(LocalDateTime.now());
+        record.setStatus("SUCCESS");
+        DeliveryRecord savedRecord = deliveryRecordRepository.save(record);
+
+        // 6. Generate Proof of Receipt
+        ProofOfReceipt proof = new ProofOfReceipt();
+        proof.setDeliveryId(savedRecord.getDeliveryId());
+        proof.setCustomerId(shipment.getCustomerId());
+        proof.setReceivedAt(LocalDateTime.now());
+        proof.setFileUri(fileUri);
+        proof.setStatus("VERIFIED");
+        proofOfReceiptRepository.save(proof);
+
+        return "Delivery verified via Schedule details and completed.";
+    }
+}

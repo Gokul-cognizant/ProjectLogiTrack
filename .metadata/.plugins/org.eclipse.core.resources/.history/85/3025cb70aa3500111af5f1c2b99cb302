@@ -1,0 +1,82 @@
+package com.cts.service;
+
+package com.cts.service;
+
+import com.cts.dao.*;
+import com.cts.entity.*;
+import com.cts.common.constants.Status;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDateTime;
+
+@Service
+public class DriverService {
+
+    private final ShipmentRepository shipmentRepository;
+    private final TripLogRepository tripLogRepository;
+    private final DeliveryRecordRepository deliveryRecordRepository;
+    private final ProofOfReceiptRepository proofOfReceiptRepository;
+    private final AuditLogRepository auditLogRepository;
+
+    public DriverService(ShipmentRepository shipmentRepository,
+                         TripLogRepository tripLogRepository,
+                         DeliveryRecordRepository deliveryRecordRepository,
+                         ProofOfReceiptRepository proofOfReceiptRepository,
+                         AuditLogRepository auditLogRepository) {
+        this.shipmentRepository = shipmentRepository;
+        this.tripLogRepository = tripLogRepository;
+        this.deliveryRecordRepository = deliveryRecordRepository;
+        this.proofOfReceiptRepository = proofOfReceiptRepository;
+        this.auditLogRepository = auditLogRepository;
+    }
+
+    @Transactional
+    public String verifyAndCompleteDelivery(Long shipmentId, String inputOtp, String fileUri, Double distance, Long driverId) {
+        // 1. Fetch Shipment and Validate OTP
+        Shipment shipment = shipmentRepository.findById(shipmentId)
+                .orElseThrow(() -> new RuntimeException("Shipment not found"));
+
+        if (shipment.getDeliveryOtp() == null || !shipment.getDeliveryOtp().equals(inputOtp)) {
+            throw new RuntimeException("Invalid or missing Delivery OTP.");
+        }
+
+        // 2. Update Shipment Status
+        shipment.setStatus(Shipment.ShipmentStatus.DELIVERED);
+        shipmentRepository.save(shipment);
+
+        // 3. Insert Trip Log
+        TripLog trip = new TripLog();
+        trip.setVehicleId(shipment.getVehicleId());
+        trip.setDriverId(driverId);
+        trip.setRouteId(shipment.getRouteId());
+        trip.setEndAt(LocalDateTime.now());
+        trip.setDistanceKm(distance);
+        trip.setStatus("COMPLETED");
+        tripLogRepository.save(trip);
+
+        // 4. Create Delivery Record
+        DeliveryRecord record = new DeliveryRecord();
+        record.setOrderId(shipmentId);
+        record.setVehicleId(shipment.getVehicleId());
+        record.setDriverId(driverId);
+        record.setDeliveredAt(LocalDateTime.now());
+        record.setStatus("SUCCESS");
+        DeliveryRecord savedRecord = deliveryRecordRepository.save(record);
+
+        // 5. Generate Proof of Receipt
+        ProofOfReceipt proof = new ProofOfReceipt();
+        proof.setDeliveryId(savedRecord.getDeliveryId());
+        proof.setCustomerId(shipment.getCustomerId());
+        proof.setReceivedAt(LocalDateTime.now());
+        proof.setFileUri(fileUri);
+        proof.setStatus("VERIFIED");
+        proofOfReceiptRepository.save(proof);
+
+        // 6. Final Audit Log
+        auditLogRepository.save(new AuditLog(driverId, "DELIVERY_SUCCESS", 
+            "Shipment #" + shipmentId + " delivered and verified via OTP."));
+
+        return "Delivery successfully completed and verified.";
+    }
+}

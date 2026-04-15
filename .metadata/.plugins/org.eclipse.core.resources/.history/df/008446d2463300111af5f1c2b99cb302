@@ -1,0 +1,48 @@
+package com.cts.entity;
+
+import jakarta.persistence.*;
+
+@Entity
+@Table(name = "drivers")
+public class Driver {
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @OneToOne
+    @JoinColumn(name = "user_id", nullable = false, unique = true)
+    private User user;
+
+    @Column(nullable = false, unique = true)
+    private String licenseNumber;
+
+    // We can keep this for an emergency number, or rely on user.getPhoneNumber()
+    private String secondaryContact; 
+
+    private String status; // AVAILABLE, ON_TRIP, OFFLINE
+
+    public Driver() {}
+
+    // Constructor for easy creation in AuthService
+    public Driver(User user, String licenseNumber) {
+        this.user = user;
+        this.licenseNumber = licenseNumber;
+        this.status = "AVAILABLE";
+    }
+
+    // Getters and Setters
+    public Long getId() { return id; }
+    public void setId(Long id) { this.id = id; }
+
+    public User getUser() { return user; }
+    public void setUser(User user) { this.user = user; }
+
+    public String getLicenseNumber() { return licenseNumber; }
+    public void setLicenseNumber(String licenseNumber) { this.licenseNumber = licenseNumber; }
+
+    public String getSecondaryContact() { return secondaryContact; }
+    public void setSecondaryContact(String secondaryContact) { this.secondaryContact = secondaryContact; }
+
+    public String getStatus() { return status; }
+    public void setStatus(String status) { this.status = status; }
+}

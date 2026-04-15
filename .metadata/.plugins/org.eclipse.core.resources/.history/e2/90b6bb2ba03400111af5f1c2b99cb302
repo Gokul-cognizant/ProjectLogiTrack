@@ -1,0 +1,38 @@
+package com.cts.controller;
+
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.*;
+
+import com.cts.dao.UserRepository;
+import com.cts.dto.UserPromotionDTO;
+import com.cts.entity.User;
+import com.cts.service.UserService;
+
+import java.util.List;
+
+@RestController
+@RequestMapping("/api/admin")
+@PreAuthorize("hasRole('ADMIN')") // Strict RBAC
+public class AdminController {
+
+    private final UserService userService;
+    private final UserRepository userRepository;
+
+    public AdminController(UserService userService, UserRepository userRepository) {
+        this.userService = userService;
+        this.userRepository = userRepository;
+    }
+
+    @GetMapping("/users/pending")
+    public List<User> getPendingUsers() {
+        // In a real app, you'd add a custom query to find by status
+        return userRepository.findAll(); 
+    }
+
+    @PutMapping("/users/{id}/promote")
+    public ResponseEntity<String> promoteUser(@PathVariable Long id, @RequestBody UserPromotionDTO promotionDTO) {
+        userService.promoteUser(id, promotionDTO);
+        return ResponseEntity.ok("User promoted to " + promotionDTO.getNewRole() + " successfully.");
+    }
+}

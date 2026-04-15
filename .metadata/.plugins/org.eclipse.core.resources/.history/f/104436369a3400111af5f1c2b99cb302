@@ -1,0 +1,15 @@
+package com.cts.dto;
+
+import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.Data;
+
+@Data
+@Schema(description = "Request body for user login")
+public class LoginRequest {
+
+    @Schema(example = "user@example.com", requiredMode = Schema.RequiredMode.REQUIRED)
+    private String email;
+
+    @Schema(example = "your_password", requiredMode = Schema.RequiredMode.REQUIRED)
+    private String password;
+}

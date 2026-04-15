@@ -1,0 +1,39 @@
+package com.cts.service;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.cts.dao.OtpRepository;
+import com.cts.entity.OtpEntity;
+
+import java.security.SecureRandom;
+import java.time.LocalDateTime;
+
+@Service
+public class OtpService {
+    private final OtpRepository otpRepository;
+    private final SecureRandom secureRandom = new SecureRandom();
+
+    public OtpService(OtpRepository otpRepository) {
+        this.otpRepository = otpRepository;
+    }
+
+    @Transactional
+    public String generateAndSaveOtp(String email) {
+        otpRepository.deleteByEmail(email); // Clear old OTPs for this email
+        
+        String code = String.valueOf(100000 + secureRandom.nextInt(900000));
+        OtpEntity otp = new OtpEntity(email, code, 5); // 5 minute expiry
+        otpRepository.save(otp);
+        return code;
+    }
+
+    public boolean validateOtp(String email, String code) {
+        return otpRepository.findByEmailAndCode(email, code)
+            .filter(otp -> otp.getExpiryDate().isAfter(LocalDateTime.now()))
+            .map(otp -> {
+                otpRepository.delete(otp); // One-time use: delete after success
+                return true;
+            }).orElse(false);
+    }
+}

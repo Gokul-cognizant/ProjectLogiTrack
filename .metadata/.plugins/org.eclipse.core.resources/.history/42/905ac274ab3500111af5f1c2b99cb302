@@ -1,0 +1,24 @@
+package com.cts.entity;
+
+import java.time.LocalDateTime;
+
+import jakarta.persistence.Entity;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import lombok.Data;
+
+@Entity
+@Table(name = "proof_of_receipts")
+@Data
+public class ProofOfReceipt {
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long proofId;
+    private Long deliveryId;
+    private Long customerId;
+    private LocalDateTime receivedAt;
+    private String fileUri; // Path to digital signature or photo
+    private String status; // VERIFIED
+}

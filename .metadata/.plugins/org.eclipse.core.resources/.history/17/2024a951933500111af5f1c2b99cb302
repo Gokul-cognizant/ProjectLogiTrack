@@ -1,0 +1,20 @@
+@RestController
+@RequestMapping("/api/dispatcher")
+@PreAuthorize("hasAnyRole('ADMIN', 'DISPATCHER')")
+public class DispatcherController {
+
+    private final DispatcherService dispatcherService;
+    private final UserRepository userRepository;
+
+    public DispatcherController(DispatcherService dispatcherService, UserRepository userRepository) {
+        this.dispatcherService = dispatcherService;
+        this.userRepository = userRepository;
+    }
+
+    @PostMapping("/dispatch")
+    public ResponseEntity<?> processDispatch(Authentication auth, @RequestBody DispatchRequest request) {
+        User dispatcher = userRepository.findByEmail(auth.getName()).orElseThrow();
+        dispatcherService.dispatchShipment(request, dispatcher.getUserId());
+        return ResponseEntity.ok(Map.of("message", "Shipment dispatched and driver assigned successfully."));
+    }
+}

@@ -1,0 +1,133 @@
+package com.cts.service;
+
+import com.cts.dao.ShipmentRepository;
+import com.cts.dao.RouteScheduleRepository;
+import com.cts.dao.DriverAssignmentRepository;
+import com.cts.dao.AuditLogRepository;
+import com.cts.dto.DispatchRequest;
+import com.cts.entity.Shipment;
+import com.cts.entity.RouteSchedule;
+import com.cts.entity.DriverAssignment;
+import com.cts.entity.AuditLog;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import java.time.LocalDateTime;
+import java.util.Optional;
+
+@Service
+public class DispatcherService {
+
+    private final ShipmentRepository shipmentRepository;
+    private final RouteScheduleRepository routeScheduleRepository;
+    private final DriverAssignmentRepository driverAssignmentRepository;
+    private final AuditLogRepository auditLogRepository;
+
+    public DispatcherService(ShipmentRepository shipmentRepository, 
+                            RouteScheduleRepository routeScheduleRepository, 
+                            DriverAssignmentRepository driverAssignmentRepository, 
+                            AuditLogRepository auditLogRepository) {
+        this.shipmentRepository = shipmentRepository;
+        this.routeScheduleRepository = routeScheduleRepository;
+        this.driverAssignmentRepository = driverAssignmentRepository;
+        this.auditLogRepository = auditLogRepository;
+    }
+    
+    @Transactional
+    public void dispatchShipment(DispatchRequest request, Long dispatcherId) {
+        // 1. Check if Shipment is already scheduled (Enforce 1:1 rule)
+        Optional<RouteSchedule> existing = routeScheduleRepository.findByShipmentId(request.getShipmentId());
+        if (existing.isPresent()) {
+            throw new RuntimeException("Shipment #" + request.getShipmentId() + 
+                " is already scheduled. Please use the update/modify feature instead.");
+        }
+
+        // 2. Fetch Shipment
+        Shipment shipment = shipmentRepository.findById(request.getShipmentId())
+                .orElseThrow(() -> new RuntimeException("Shipment not found"));
+
+        // 3. Generate Delivery OTP and update Shipment
+        String deliveryOtp = String.valueOf((int)((Math.random() * 900000) + 100000));
+        shipment.setDeliveryOtp(deliveryOtp);
+        shipment.setStatus(Shipment.ShipmentStatus.ACCEPTED); // Changed to ACCEPTED until driver starts trip
+        shipmentRepository.save(shipment);
+
+        // 4. Create Route Schedule
+        RouteSchedule schedule = new RouteSchedule();
+        schedule.setShipmentId(request.getShipmentId());
+        schedule.setVehicleId(request.getVehicleId());
+        schedule.setRouteId(request.getRouteId());
+        schedule.setDepartureAt(request.getDepartureAt());
+        schedule.setArrivalAt(request.getArrivalAt());
+        schedule.setDispatcherId(dispatcherId);
+        schedule.setStatus(RouteSchedule.ScheduleStatus.SCHEDULED);
+        routeScheduleRepository.save(schedule);
+
+        // 5. Create Driver Assignment
+        DriverAssignment assignment = new DriverAssignment();
+        assignment.setDriverId(request.getDriverId());
+        assignment.setVehicleId(request.getVehicleId());
+        assignment.setRouteId(request.getRouteId());
+        assignment.setAssignedBy(dispatcherId);
+        assignment.setAssignedAt(LocalDateTime.now());
+        assignment.setStatus("ACTIVE");
+        driverAssignmentRepository.save(assignment);
+
+        // 6. Audit
+        auditLogRepository.save(new AuditLog(dispatcherId, "DISPATCH_CREATED", 
+            "Shipment " + shipment.getShipmentId() + " scheduled with OTP: " + deliveryOtp));
+    }
+
+    /**
+     * Feature: Modify an existing schedule instead of creating a new one.
+     */
+    @Transactional
+    public void modifyDispatch(Long shipmentId, DispatchRequest request, Long dispatcherId) {
+        RouteSchedule schedule = routeScheduleRepository.findByShipmentId(shipmentId)
+                .orElseThrow(() -> new RuntimeException("No existing schedule found for Shipment #" + shipmentId));
+
+        if (schedule.getStatus() != RouteSchedule.ScheduleStatus.SCHEDULED) {
+            throw new RuntimeException("Cannot modify a schedule that is already " + schedule.getStatus());
+        }
+
+        // Update logistics
+        schedule.setVehicleId(request.getVehicleId());
+        schedule.setRouteId(request.getRouteId());
+        schedule.setDepartureAt(request.getDepartureAt());
+        schedule.setArrivalAt(request.getArrivalAt());
+        routeScheduleRepository.save(schedule);
+
+        // Audit Log
+        auditLogRepository.save(new AuditLog(dispatcherId, "DISPATCH_MODIFIED", 
+            "Updated vehicle/route for Shipment #" + shipmentId));
+    }
+
+    @Transactional
+    public void cancelFullDispatch(Long shipmentId, Long dispatcherId) {
+        // 1. Cancel the Shipment
+        Shipment shipment = shipmentRepository.findById(shipmentId)
+                .orElseThrow(() -> new RuntimeException("Shipment not found"));
+        shipment.setStatus(Shipment.ShipmentStatus.CANCELLED);
+        shipmentRepository.save(shipment);
+
+        // 2. Cancel the specific Route Schedule for this shipment
+        routeScheduleRepository.findByShipmentId(shipmentId).ifPresent(s -> {
+            s.setStatus(RouteSchedule.ScheduleStatus.CANCELLED);
+            routeScheduleRepository.save(s);
+        });
+
+        // 3. Deactivate associated Driver Assignments for the vehicle/route context
+        // Ideally, find by vehicleId or specific ID, here we clean up ACTIVE status
+        // For simplicity based on your current setup:
+        driverAssignmentRepository.findAll().stream()
+            .filter(a -> a.getStatus().equals("ACTIVE") && a.getAssignedBy().equals(dispatcherId))
+            .forEach(a -> {
+                a.setStatus("CANCELLED");
+                driverAssignmentRepository.save(a);
+            });
+
+        // 4. Audit Log
+        auditLogRepository.save(new AuditLog(dispatcherId, "DISPATCH_CANCELLED", 
+            "Full cancellation of Shipment #" + shipmentId));
+    }
+}

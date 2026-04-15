@@ -1,0 +1,20 @@
+package com.cts.dao;
+
+import java.util.Optional;
+
+
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.cts.entity.OtpEntity;
+
+public interface OtpRepository extends JpaRepository<OtpEntity, Long> {
+    Optional<OtpEntity> findByEmailAndCode(String email, String code);
+    
+    @Modifying
+    @Transactional
+    @Query("DELETE FROM OtpEntity o WHERE o.email = ?1")
+    void deleteByEmail(String email);
+}
